@@ -1,0 +1,6 @@
+{
+  "name": "FetchStream — Direct Web Media & File Downloader",
+  "description": "Paste any web link to inspect and download videos, movies, music, and files directly to your device with live transfer progress and audio extraction.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

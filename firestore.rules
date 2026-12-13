@@ -1,0 +1,192 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedUser(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field) {
+      return !(field in data) || (data[field] is number && data[field] >= 0);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && isValidOptionalString(data, 'displayName', 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQueueTask(data, userId, taskId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'url',
+          'title',
+          'filename',
+          'extension',
+          'category',
+          'downloadedBytes',
+          'status',
+          'convertToMp3',
+          'host',
+          'addedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'url',
+          'sampleId',
+          'catalogId',
+          'episodeId',
+          'title',
+          'filename',
+          'extension',
+          'category',
+          'mimeType',
+          'totalBytes',
+          'downloadedBytes',
+          'status',
+          'convertToMp3',
+          'errorMessage',
+          'host',
+          'addedAt',
+          'completedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == taskId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 2048
+        && isValidOptionalString(data, 'sampleId', 128)
+        && isValidOptionalString(data, 'catalogId', 128)
+        && isValidOptionalString(data, 'episodeId', 64)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 255
+        && data.extension is string && data.extension.size() >= 1 && data.extension.size() <= 24
+        && data.category in ['video', 'movie', 'music', 'file']
+        && isValidOptionalString(data, 'mimeType', 128)
+        && isValidOptionalNumber(data, 'totalBytes')
+        && data.downloadedBytes is number && data.downloadedBytes >= 0
+        && data.status in ['queued', 'completed', 'failed', 'cancelled']
+        && data.convertToMp3 is bool
+        && isValidOptionalString(data, 'errorMessage', 500)
+        && data.host is string && data.host.size() >= 1 && data.host.size() <= 255
+        && data.addedAt is number && data.addedAt > 0
+        && isValidOptionalNumber(data, 'completedAt')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Isolated PII profile document (/users/{userId}/private/profile)
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId)
+        && docId == 'profile'
+        && isVerifiedUser(userId);
+
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && docId == 'profile'
+        && isVerifiedUser(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && docId == 'profile'
+        && isVerifiedUser(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+
+      allow delete: if isValidId(userId)
+        && docId == 'profile'
+        && isVerifiedUser(userId);
+    }
+
+    // Private per-user synced download queue (/users/{userId}/queue/{taskId})
+    match /users/{userId}/queue/{taskId} {
+      allow get: if isValidId(userId)
+        && isValidId(taskId)
+        && isVerifiedUser(userId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+
+      allow list: if isValidId(userId)
+        && isVerifiedUser(userId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isValidId(userId)
+        && isValidId(taskId)
+        && isVerifiedUser(userId)
+        && isValidQueueTask(incoming(), userId, taskId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidId(taskId)
+        && isVerifiedUser(userId)
+        && isValidQueueTask(incoming(), userId, taskId)
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'completed'
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().url == existing().url
+        && incoming().filename == existing().filename
+        && incoming().addedAt == existing().addedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'downloadedBytes',
+          'totalBytes',
+          'mimeType',
+          'errorMessage',
+          'completedAt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId)
+        && isValidId(taskId)
+        && isVerifiedUser(userId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

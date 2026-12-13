@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile stored under the user's private subcollection for optional cross-device sync.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user UID matching the parent userId path segment.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional user display name.",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address (PII, owner-readable only).",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "SyncedDownloadTask": {
+      "title": "SyncedDownloadTask",
+      "description": "A download queue or history item synced per authenticated user across devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique task identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this queue task.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "url": {
+          "type": "string",
+          "description": "Target media or catalog descriptor URL.",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "sampleId": {
+          "type": "string",
+          "description": "Optional built-in sample preset identifier.",
+          "maxLength": 128
+        },
+        "catalogId": {
+          "type": "string",
+          "description": "Optional cinema catalog title identifier.",
+          "maxLength": 128
+        },
+        "episodeId": {
+          "type": "string",
+          "description": "Optional series episode identifier.",
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title for the media or file item.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "filename": {
+          "type": "string",
+          "description": "Target download filename.",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "extension": {
+          "type": "string",
+          "description": "File extension without leading dot.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "category": {
+          "type": "string",
+          "enum": ["video", "movie", "music", "file"],
+          "description": "Media classification category."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Optional detected MIME type.",
+          "maxLength": 128
+        },
+        "totalBytes": {
+          "type": "number",
+          "description": "Total known file size in bytes."
+        },
+        "downloadedBytes": {
+          "type": "number",
+          "description": "Bytes transferred so far."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "completed", "failed", "cancelled"],
+          "description": "Persisted transfer status across devices."
+        },
+        "convertToMp3": {
+          "type": "boolean",
+          "description": "Whether MP3 audio extraction was selected."
+        },
+        "errorMessage": {
+          "type": "string",
+          "description": "Optional error explanation when failed or cancelled.",
+          "maxLength": 500
+        },
+        "host": {
+          "type": "string",
+          "description": "Source hostname or FetchStream Cinema label.",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "addedAt": {
+          "type": "number",
+          "description": "Client epoch milliseconds when item was added."
+        },
+        "completedAt": {
+          "type": "number",
+          "description": "Client epoch milliseconds when transfer completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest queue update."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "url",
+        "title",
+        "filename",
+        "extension",
+        "category",
+        "downloadedBytes",
+        "status",
+        "convertToMp3",
+        "host",
+        "addedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private PII profile document for an authenticated user (docId == 'profile')."
+    },
+    "/users/{userId}/queue/{taskId}": {
+      "schema": { "$ref": "#/entities/SyncedDownloadTask" },
+      "description": "Private synced download queue items owned by the authenticated user."
+    }
+  }
+}
